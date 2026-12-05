@@ -1,0 +1,18 @@
+# Outputs
+clips*/
+sources/
+*.mp4
+*.webm
+*.mkv
+*.wav
+
+# Caches / models
+yunet.onnx
+__pycache__/
+*.pyc
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
