@@ -18,6 +18,13 @@ YouTube Shorts.
 - **Facecam overlay** — automatic webcam detection (YuNet face detection +
   edge-projection border finding) and re-positioning into the vertical frame
 - **Hook text** — optional one-line title burned at the top of each clip
+- **Hype build-up** — `--hype` synthesizes a riser + impact stinger
+  (rising pitch sweep, accelerating hats, noise whoosh, hit) mixed under
+  the start of every clip; no audio assets needed
+- **Music bed** — `--music file.mp3` loops any audio file quietly under
+  the clip with fades
+- **Polished audio** — fade in/out, amix, and loudnorm to -14 LUFS so
+  every clip hits the same volume
 - **Compilations** — merge clips into a single video with one command
 - **Campaign skills** — `.devin/skills/` ships ready-made workflows for
   clipping-campaign rules (Foltyn GTA, TJR, generic)
@@ -60,6 +67,10 @@ python -m autoclip podcast.mp4 --transcript transcript.txt --model small
 | `--facecam-w` | 300 | facecam overlay width in px |
 | `--hooks` | — | file with one hook line per clip |
 | `--concat` | — | merge all clips into one mp4 |
+| `--hype` | off | mix a synthesized hype riser + impact under clip starts |
+| `--hype-vol` | 0.85 | hype riser volume |
+| `--music` | — | loop an audio file as a quiet background bed |
+| `--music-vol` | 0.14 | music bed volume |
 | `--transcript` | — | dump timestamped transcript of the source |
 | `--no-captions` | off | skip transcription/burned subs |
 | `-o, --outdir` | clips | output directory |
@@ -77,7 +88,9 @@ python -m autoclip podcast.mp4 --transcript transcript.txt --model small
 4. **Caption** — faster-whisper transcribes each window; words are grouped
    into ~4-word lines and burned via ASS subtitles.
 5. **Render** — ffmpeg center-crops to 9:16, scales to 1080×1920, applies
-   captions, facecam overlay and hook text, encodes h264+aac.
+   captions, facecam overlay and hook text, mixes the original audio with
+   an optional hype riser and music bed, loudness-normalizes to -14 LUFS,
+   encodes h264+aac.
 
 For speech/podcast content, energy picking finds nothing — dump the
 transcript (`--transcript`), read it, and render hand-picked windows via
@@ -109,7 +122,8 @@ autoclip/
   audio.py         PCM decode + RMS energy
   scenes.py        clip selection (energy / speech)
   captions.py      whisper transcription + ASS subtitles
-  render.py        ffmpeg render + concat
+  render.py        ffmpeg render + audio mix + concat
+  hype.py          synthesized hype riser (numpy -> wav)
   facecam.py       webcam overlay detection
 .devin/skills/     agent skills (campaign workflows + generic pipeline)
 assets/            README sample images
