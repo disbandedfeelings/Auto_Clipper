@@ -16,3 +16,7 @@ __pycache__/
 Thumbs.db
 .idea/
 .vscode/
+
+# Local music beds (downloaded tracks, not for commit)
+music/
+*.mp3

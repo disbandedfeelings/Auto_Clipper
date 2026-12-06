@@ -38,14 +38,20 @@ python -m autoclip sources/VIDEO.mp4 --transcript transcript.txt \
 3. READ the transcript and hand-pick quote-worthy windows (20-45s).
    Look for: bold claims, confessions, quotable one-liners, emotional
    beats. Write down (start, end) per clip.
-4. Render each pick with captions:
+4. Render each pick with captions AND the motivation music bed
+   (`music/motivation_bed.mp3` — local file, gitignored; regenerate with
+   yt-dlp + `-ss 00:01:26` if missing). TJR content is motivation, so
+   always pass it as the `--music` bed:
 
 ```python
 from autoclip.captions import transcribe, make_ass_file
+from autoclip.hype import make_hype_riser
 from autoclip.render import render_clip, concat_clips
 words = transcribe(src, s, e, "small")
 make_ass_file(words, s, ass_path)
-render_clip(src, s, e, out, ass_path)
+hype = make_hype_riser(os.path.join(tmp, "hype.wav"))
+render_clip(src, s, e, out, ass_path,
+            hype=hype, music="music/motivation_bed.mp3")
 ```
 
 5. For compilations: order clips as cold-open hook -> strongest quote ->

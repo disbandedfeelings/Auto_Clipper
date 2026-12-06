@@ -64,6 +64,9 @@ python -m autoclip video.mp4 --transcript transcript.txt --model small
   content, skip for calm speech clips.
 - `--music FILE` loops any audio file as a quiet bed (`--music-vol`,
   default 0.14) with fades; `--hype-vol` (default 0.85) sets stinger loudness.
+- `music/motivation_bed.mp3` is the house bed for motivation/self-improvement
+  content (local-only, gitignored). Use `--hype` + `--music` together for
+  that genre; skip `--hype` for calm speech.
 - All clips are loudness-normalized to -14 LUFS with 80ms edge fades —
   no manual audio cleanup needed.
 
