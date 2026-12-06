@@ -8,6 +8,7 @@ import tempfile
 from .captions import make_ass_file, transcribe, transcribe_full
 from .download import download
 from .facecam import detect as detect_facecam
+from .hype import make_hype_riser
 from .render import concat_clips, render_clip
 from .scenes import CLIP_MAX, CLIP_MIN, pick_clips
 
@@ -50,6 +51,15 @@ def main(argv=None):
                     help="file with one hook line per clip (line i -> clip i)")
     ap.add_argument("--concat", metavar="FILE", default=None,
                     help="also merge all clips into one compilation FILE")
+    ap.add_argument("--hype", action="store_true",
+                    help="mix a synthesized hype build-up riser + impact "
+                         "under the start of every clip")
+    ap.add_argument("--hype-vol", type=float, default=0.85,
+                    help="hype riser volume (default 0.85)")
+    ap.add_argument("--music", metavar="FILE", default=None,
+                    help="loop an audio file as a quiet background bed")
+    ap.add_argument("--music-vol", type=float, default=0.14,
+                    help="music bed volume (default 0.14)")
     ap.add_argument("-o", "--outdir", default="clips")
     args = ap.parse_args(argv)
 
@@ -84,6 +94,11 @@ def main(argv=None):
         sys.exit("no suitable segments found")
     print(f"[*] rendering {len(clips)} clips")
 
+    hype_wav = None
+    if args.hype:
+        hype_wav = make_hype_riser(os.path.join(tmp, "hype_riser.wav"))
+        print("[*] synthesized hype riser ->", hype_wav)
+
     outputs = []
     for i, (s, e) in enumerate(clips, 1):
         out = os.path.join(args.outdir, f"clip_{i:02d}_{int(s)}s.mp4")
@@ -99,7 +114,9 @@ def main(argv=None):
         print(f"[*] clip {i}: {s:.1f}-{e:.1f}s -> {out}")
         hook = hooks[i - 1] if i - 1 < len(hooks) else None
         if render_clip(src, s, e, out, ass, facecam=facecam,
-                       facecam_w=args.facecam_w, hook=hook, tmpdir=tmp):
+                       facecam_w=args.facecam_w, hook=hook, tmpdir=tmp,
+                       hype=hype_wav, music=args.music,
+                       hype_vol=args.hype_vol, music_vol=args.music_vol):
             outputs.append(out)
 
     if args.concat and outputs:

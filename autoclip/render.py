@@ -1,5 +1,6 @@
 """Render 9:16 vertical clips with ffmpeg: crop, scale, captions,
-optional facecam overlay and hook text. Also concat helpers."""
+optional facecam overlay, hook text, hype stinger and music bed.
+Also concat helpers."""
 
 import os
 import tempfile
@@ -18,6 +19,8 @@ ENCODE_ARGS = ["-c:v", "libx264", "-preset", "veryfast",
                "-c:a", "aac", "-b:a", "160k",
                "-movflags", "+faststart", "-shortest"]
 
+HYPE_SECONDS = 2.6   # keep in sync with hype.make_hype_riser default
+
 
 def _esc_filter_path(p: str) -> str:
     return p.replace(os.sep, "/").replace(":", "\\:")
@@ -26,13 +29,22 @@ def _esc_filter_path(p: str) -> str:
 def render_clip(src: str, s: float, e: float, out: str,
                 ass_path: str = None, facecam=None, facecam_w: int = 300,
                 hook: str = None, font: str = DEFAULT_FONT,
-                tmpdir: str = None):
+                tmpdir: str = None,
+                hype: str = None, music: str = None,
+                hype_vol: float = 0.85, music_vol: float = 0.14):
     """Cut segment, center-crop to 9:16, scale to 1080x1920.
 
     facecam: optional (x, y, w, h) box in SOURCE pixels, overlaid
     scaled to facecam_w px wide at the top-right of the frame.
     hook: optional one-line text burned at top-left.
+    hype: optional path to a hype-riser wav (autoclip.hype.make_hype_riser),
+        mixed under the clip start at hype_vol.
+    music: optional path to an audio file looped as a quiet bed at music_vol,
+        faded in/out across the clip.
     """
+    dur = max(0.1, e - s)
+
+    # ---------------- video chain ----------------
     vf = VF_BASE
     if hook:
         hookfile = os.path.join(tmpdir or tempfile.gettempdir(),
@@ -46,21 +58,53 @@ def render_clip(src: str, s: float, e: float, out: str,
     if ass_path and os.path.exists(ass_path):
         vf += f",ass='{_esc_filter_path(ass_path)}'"
 
+    fc = []
     if facecam:
+        fc.append("[0:v]split[bg][fcsrc];")
         fx, fy, fw, fh = facecam
-        fcrop = f"crop={fw}:{fh}:{fx}:{fy},scale={facecam_w}:-2"
-        filter_complex = (
-            "[0:v]split[bg][fcsrc];"
-            f"[bg]{vf}[bgout];"
-            f"[fcsrc]{fcrop}[fc];"
-            "[bgout][fc]overlay=W-w-50:50[v]"
-        )
-        cmd = (["ffmpeg", "-y", "-ss", str(s), "-to", str(e), "-i", src,
-                "-filter_complex", filter_complex,
-                "-map", "[v]", "-map", "0:a?"] + ENCODE_ARGS + [out])
+        fc.append(f"[bg]{vf}[bgout];")
+        fc.append(f"[fcsrc]crop={fw}:{fh}:{fx}:{fy},scale={facecam_w}:-2[fc];")
+        fc.append("[bgout][fc]overlay=W-w-50:50[v];")
     else:
-        cmd = (["ffmpeg", "-y", "-ss", str(s), "-to", str(e), "-i", src,
-                "-vf", vf] + ENCODE_ARGS + [out])
+        fc.append(f"[0:v]{vf}[v];")
+
+    # ---------------- audio chain ----------------
+    # original: gentle fades so cuts don't click, then it feeds the mix
+    fade_out_st = max(0.0, dur - 0.08)
+    fc.append(f"[0:a]afade=t=in:d=0.08,afade=t=out:st={fade_out_st:.3f}:d=0.08[amain];")
+
+    mix_labels = ["[amain]"]
+    inputs = ["-ss", str(s), "-to", str(e), "-i", src]
+    idx = 1
+    if hype and os.path.exists(hype):
+        hfade = max(0.2, HYPE_SECONDS - 0.4)
+        fc.append(f"[{idx}:a]volume={hype_vol},"
+                  f"afade=t=in:d=0.04,afade=t=out:st={hfade:.2f}:d=0.4[ahype];")
+        mix_labels.append("[ahype]")
+        inputs += ["-i", hype]
+        idx += 1
+    if music and os.path.exists(music):
+        mfade_in = min(0.6, dur * 0.15)
+        mfade_out_st = max(0.0, dur - 1.2)
+        fc.append(f"[{idx}:a]volume={music_vol},"
+                  f"afade=t=in:d={mfade_in:.2f},"
+                  f"afade=t=out:st={mfade_out_st:.3f}:d=1.2[amus];")
+        mix_labels.append("[amus]")
+        # -stream_loop must precede the -i for this input
+        inputs += ["-stream_loop", "-1", "-i", music]
+        idx += 1
+
+    if len(mix_labels) > 1:
+        ins = "".join(mix_labels)
+        fc.append(f"{ins}amix=inputs={len(mix_labels)}:normalize=0:"
+                  "duration=first:dropout_transition=0[am];")
+        fc.append("[am]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[aout]")
+    else:
+        fc.append("[amain]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[aout]")
+
+    cmd = (["ffmpeg", "-y"] + inputs +
+           ["-filter_complex", "".join(fc).rstrip(";")] +
+           ["-map", "[v]", "-map", "[aout]"] + ENCODE_ARGS + [out])
 
     r = run(cmd)
     if r.returncode != 0:
